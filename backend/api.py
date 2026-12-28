@@ -85,7 +85,7 @@ def read_key_value_metrics(folder: Path) -> dict[str, str]:
     return values
 
 
-def read_iteration_snapshots(output: Path, top_k: int = 100):
+def read_iteration_snapshots(output: Path, top_k: int = 100, visualization_ids: set[int] | None = None):
     metrics = {}
     for line in read_text_parts(output / "iteration-metrics"):
         fields = {}
@@ -108,10 +108,33 @@ def read_iteration_snapshots(output: Path, top_k: int = 100):
                 "iteration": number,
                 "delta": float(metrics.get(number, {}).get("delta", "0")),
                 "dangling_mass": float(metrics.get(number, {}).get("dangling_mass", "0")),
-                "scores": read_rank_parts(folder, limit=top_k),
-                "scores_scope": f"top_{top_k}",
+                "scores": read_snapshot_scores(folder, top_k, visualization_ids),
+                "scores_scope": f"top_{top_k}_plus_visualization_nodes",
             })
     return snapshots
+
+
+def read_snapshot_scores(folder: Path, top_k: int, visualization_ids: set[int] | None):
+    all_rows = read_rank_parts(folder)
+    top_rows = all_rows[:top_k]
+    if not visualization_ids:
+        return top_rows
+    selected = {row["id"]: row for row in all_rows if row["id"] in visualization_ids}
+    merged = {row["id"]: row for row in top_rows}
+    merged.update(selected)
+    return sorted(merged.values(), key=lambda row: row["score"], reverse=True)
+
+
+def read_visualization_edges(edge_file: Path, node_ids: set[int], limit: int = 350):
+    edges = []
+    with edge_file.open(encoding="utf-8") as stream:
+        for line in stream:
+            source, target = (int(value) for value in line.split())
+            if source in node_ids and target in node_ids:
+                edges.append({"source": source, "target": target})
+                if len(edges) >= limit:
+                    break
+    return edges
 
 
 @app.post("/run")
@@ -149,13 +172,25 @@ def run_pagerank(request: RunRequest, x_api_key: str | None = Header(default=Non
             raise HTTPException(status_code=500, detail="Spark completed but no ranking rows were found")
 
         metrics = read_key_value_metrics(output / "metrics")
-        snapshots = read_iteration_snapshots(output, top_k=100)
+        # Keep the 3D payload compact while ensuring highly ranked pages are visible.
+        visualization_ids = set(range(1, min(request.nodes, 81) + 1))
+        visualization_ids.update(row["id"] for row in ranking[:40])
+        snapshots = read_iteration_snapshots(output, top_k=100, visualization_ids=visualization_ids)
+        visualization_edges = read_visualization_edges(edge_file, visualization_ids)
         return {
             "scenario": request.scenario,
             "vertices": int(metrics.get("vertices", request.nodes)),
             "edges": int(metrics.get("edges", edge_count)),
             "ranking": ranking,
             "iterations": snapshots,
+            "visualization": {
+                "node_ids": sorted(visualization_ids),
+                "edges": visualization_edges,
+                "node_count": len(visualization_ids),
+                "edge_count": len(visualization_edges),
+                "edge_limit": 350,
+                "note": "Representative sampled subgraph from the full synthetic graph; GraphX computes PageRank over every vertex and edge.",
+            },
             "iteration_count": int(metrics.get("iterations", len(snapshots))),
             "converged": metrics.get("converged", "false").lower() == "true",
             "final_delta": float(metrics.get("final_delta", "0")),
@@ -165,5 +200,5 @@ def run_pagerank(request: RunRequest, x_api_key: str | None = Header(default=Non
             "partitions": int(metrics.get("partitions", request.partitions)),
             "execution_mode": "single-cloud-vm-local-spark",
             "engine": "Apache Spark GraphX (Scala)",
-            "snapshot_note": "Each iteration contains the top 100 PageRank scores only; the final ranking contains all vertices.",
+            "snapshot_note": "Each iteration contains the top 100 scores plus scores for every node in the 3D visualization sample; the final ranking contains all vertices.",
         }
