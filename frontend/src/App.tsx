@@ -337,7 +337,7 @@ export default function App() {
       </section>
 
       <section className="mode-bar">
-        <div className="mode-copy"><strong>{graphXMode ? "Apache Spark GraphX results" : "Learning Mode"}</strong><span>{graphXMode ? "Actual distributed-graph algorithm output · sampled 3D view" : "Local teaching example · 10 synthetic pages"}</span></div>
+        <div className="mode-copy"><strong>{graphXMode ? "Apache Spark GraphX results" : "Learning Mode"}</strong><span>{graphXMode ? "Actual Spark GraphX computation · sampled 3D view" : "Local teaching example · 10 synthetic pages"}</span></div>
         <div className="mode-actions">
           {graphXMode ? <button className="mode-button" onClick={returnToLearning}>Back to Learning Mode</button> : <>
             {!authenticated ? <><input aria-label="Lab access password" type="password" placeholder="Lab access password" value={password} onChange={(event) => setPassword(event.target.value)} /><button className="mode-button" onClick={signIn}>Sign in</button></> : <><select value={nodeCount} onChange={(event) => setNodeCount(Number(event.target.value))}><option value={1000}>1,000 pages</option><option value={5000}>5,000 pages</option><option value={10000}>10,000 pages</option><option value={25000}>25,000 pages</option></select><button className="mode-button primary-mode" disabled={busy} onClick={runGraphX}>{busy ? "Running GraphX…" : "Run GraphX"}</button></>}
