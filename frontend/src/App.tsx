@@ -201,6 +201,27 @@ export default function App() {
   const outgoing = selected === null ? [] : edges.filter((edge) => edge.source === selected).map((edge) => edge.target);
   const delta = activeGraph ? (activeGraph.result.iterations[step]?.delta ?? 0) : (step === 0 ? 0 : ranks.reduce((sum, score, index) => sum + Math.abs(score - snapshots[step - 1][index]), 0));
   const selectedPageId = selected === null ? null : (nodes[selected]?.actualId ?? selected + 1);
+  const incomingContributions = useMemo(() => {
+    if (selected === null || step === 0) return [];
+    const previousRanks = snapshots[step - 1] ?? snapshots[0];
+    const visibleOutDegrees = Array.from({ length: nodes.length }, () => 0);
+    edges.forEach((edge) => { visibleOutDegrees[edge.source] = (visibleOutDegrees[edge.source] ?? 0) + 1; });
+    return edges
+      .filter((edge) => edge.target === selected)
+      .map((edge) => {
+        const degree = visibleOutDegrees[edge.source] ?? 0;
+        const previousScore = previousRanks[edge.source] ?? 0;
+        return {
+          source: edge.source,
+          sourcePage: nodes[edge.source]?.actualId ?? edge.source + 1,
+          previousScore,
+          outDegree: degree,
+          contribution: degree > 0 ? DAMPING * previousScore / degree : 0,
+        };
+      })
+      .sort((a, b) => b.contribution - a.contribution);
+  }, [selected, step, snapshots, edges, nodes]);
+  const teleportContribution = (1 - DAMPING) / (activeGraph?.result.vertices ?? nodes.length);
 
   useEffect(() => {
     if (!playing) return;
@@ -336,6 +357,19 @@ export default function App() {
               <div className="score-block"><span>PageRank score</span><strong>{ranks[selected].toFixed(6)}</strong></div>
               <div className="link-stats"><div><strong>{incoming.length}</strong><span>INCOMING</span></div><div><strong>{outgoing.length}</strong><span>OUTGOING</span></div></div>
               <div className="link-list"><span>LINKS TO</span><p>{outgoing.length ? outgoing.map((id) => `Page ${nodes[id]?.actualId ?? id + 1}`).join(" · ") : "No outgoing links"}</p></div>
+            </>}
+          </div>
+          <div className="insight-card contribution-card">
+            <div className="card-title"><Activity size={16} /> INCOMING CONTRIBUTIONS</div>
+            {selected === null ? <p className="muted">Select a page to inspect incoming PageRank contributions.</p> : step === 0 ? <p className="muted">Initial state: all pages start with an equal rank. Advance one iteration to see incoming contributions.</p> : <>
+              <div className="contribution-total"><span>TELEPORT BASE</span><strong>{teleportContribution.toFixed(7)}</strong></div>
+              {incomingContributions.length ? incomingContributions.slice(0, 6).map((item) => (
+                <div className="contribution-row" key={item.source}>
+                  <div><strong>Page {item.sourcePage}</strong><small>Previous rank {item.previousScore.toFixed(6)} ÷ {item.outDegree} outgoing links</small></div>
+                  <b>{item.contribution.toFixed(7)}</b>
+                </div>
+              )) : <p className="muted">No visible incoming links for this page.</p>}
+              <p className="contribution-note">{graphXMode ? "Contributions are estimated from the displayed graph sample; GraphX computes using the full graph." : "Exact for this complete teaching graph. Each displayed value includes the damping factor (0.85)."}</p>
             </>}
           </div>
           <div className="insight-card ranking-card">
