@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import * as THREE from "three";
 import { OrbitControls, Line, Stars, Html } from "@react-three/drei";
 import { Activity, BookOpen, CircleHelp, Gauge, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
@@ -81,6 +82,64 @@ function NodeMesh({ node, score, selected, onSelect, maxScore }: {
   );
 }
 
+function FlowParticles({ nodes, edges, ranks }: {
+  nodes: NodeData[]; edges: Edge[]; ranks: number[];
+}) {
+  const pointsRef = useRef<THREE.Points>(null);
+  const geometry = useMemo(() => {
+    const value = new THREE.BufferGeometry();
+    const count = edges.length * 2;
+    value.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    value.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    return value;
+  }, [edges]);
+  const paths = useMemo(() => edges.map((edge, index) => ({
+    start: nodes[edge.source]?.position ?? [0, 0, 0] as [number, number, number],
+    end: nodes[edge.target]?.position ?? [0, 0, 0] as [number, number, number],
+    source: edge.source,
+    phase: (index * 0.61803398875) % 1,
+  })), [edges, nodes]);
+  const outDegrees = useMemo(() => {
+    const values = Array.from({ length: nodes.length }, () => 0);
+    edges.forEach((edge) => { values[edge.source] = (values[edge.source] ?? 0) + 1; });
+    return values;
+  }, [edges, nodes]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  useFrame(({ clock }) => {
+    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const color = geometry.getAttribute("color") as THREE.BufferAttribute;
+    const maxRank = Math.max(...ranks, 1e-12);
+    paths.forEach((path, index) => {
+      const sourceRank = ranks[path.source] ?? 0;
+      const contribution = sourceRank / Math.max(1, outDegrees[path.source] ?? 0);
+      const intensity = Math.min(1, contribution / maxRank * 3);
+      const tint = new THREE.Color().setHSL(0.53 - intensity * 0.12, 0.92, 0.48 + intensity * 0.18);
+      for (let particle = 0; particle < 2; particle += 1) {
+        const slot = index * 2 + particle;
+        const speed = 0.22 + intensity * 0.55;
+        const progress = (clock.elapsedTime * speed + path.phase + particle * 0.5) % 1;
+        position.setXYZ(
+          slot,
+          path.start[0] + (path.end[0] - path.start[0]) * progress,
+          path.start[1] + (path.end[1] - path.start[1]) * progress,
+          path.start[2] + (path.end[2] - path.start[2]) * progress,
+        );
+        color.setXYZ(slot, tint.r, tint.g, tint.b);
+      }
+    });
+    position.needsUpdate = true;
+    color.needsUpdate = true;
+  });
+
+  return (
+    <points ref={pointsRef} geometry={geometry}>
+      <pointsMaterial size={0.075} vertexColors transparent opacity={0.95} sizeAttenuation depthWrite={false} />
+    </points>
+  );
+}
+
 function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
   nodes: NodeData[]; edges: Edge[]; ranks: number[]; selected: number | null; onSelect: (id: number) => void;
 }) {
@@ -97,6 +156,7 @@ function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
         const isActive = selected === edge.source || selected === edge.target;
         return <Line key={index} points={[start, end]} color={isActive ? "#38bdf8" : "#26364d"} transparent opacity={isActive ? 0.9 : 0.34} lineWidth={isActive ? 1.4 : 0.65} />;
       })}
+      <FlowParticles nodes={nodes} edges={edges} ranks={ranks} />
       {nodes.map((node) => (
         <NodeMesh key={node.id} node={node} score={ranks[node.id]} maxScore={maxScore}
           selected={selected === node.id} onSelect={onSelect} />
