@@ -127,7 +127,7 @@ The reverse proxy should also apply sensible rate limits because every GraphX re
 
 ## Automated validation
 
-GitHub Actions compiles the Scala GraphX job, checks backend Python syntax, runs backend unit tests for deterministic synthetic graph generation and snapshot parsing, and builds the React/Three.js frontend.
+GitHub Actions compiles the Scala GraphX job and runs Scala tests for equal link-share calculation, the worked classroom example, and PageRank mass conservation. It also checks backend Python syntax, runs backend unit tests for deterministic synthetic graph generation and GraphX snapshot parsing, and builds the React/Three.js frontend.
 
 ## Recommended test sequence
 
