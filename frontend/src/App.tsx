@@ -199,7 +199,8 @@ export default function App() {
   const ranked = useMemo(() => ranks.map((score, id) => ({ id, score })).sort((a, b) => b.score - a.score), [ranks]);
   const incoming = selected === null ? [] : edges.filter((edge) => edge.target === selected).map((edge) => edge.source);
   const outgoing = selected === null ? [] : edges.filter((edge) => edge.source === selected).map((edge) => edge.target);
-  const delta = activeGraph ? (activeGraph.result.iterations[step]?.delta ?? 0) : (step === 0 ? 0 : ranks.reduce((sum, score, index) => sum + Math.abs(score - snapshots[step - 1][index]), 0));
+  const graphIteration = activeGraph && step > 0 ? activeGraph.result.iterations[step - 1] : undefined;
+  const delta = activeGraph ? (graphIteration?.delta ?? 0) : (step === 0 ? 0 : ranks.reduce((sum, score, index) => sum + Math.abs(score - snapshots[step - 1][index]), 0));
   const selectedPageId = selected === null ? null : (nodes[selected]?.actualId ?? selected + 1);
   const incomingContributions = useMemo(() => {
     if (selected === null || step === 0) return [];
@@ -264,12 +265,16 @@ export default function App() {
         const source = indexById.get(edge.source); const target = indexById.get(edge.target);
         return source === undefined || target === undefined ? [] : [{ source, target }];
       });
-      const graphSnapshots: Snapshot[] = payload.iterations.map((snapshot: GraphXResponse["iterations"][number]) => {
+      const iterationSnapshots: Snapshot[] = payload.iterations.map((snapshot: GraphXResponse["iterations"][number]) => {
         const scores = Array.from({ length: ids.length }, () => 0);
         snapshot.scores.forEach((row) => { const index = indexById.get(row.id); if (index !== undefined) scores[index] = row.score; });
         return scores;
       });
-      if (!graphSnapshots.length) throw new Error("GraphX returned no iteration snapshots");
+      if (!iterationSnapshots.length) throw new Error("GraphX returned no iteration snapshots");
+      const graphSnapshots: Snapshot[] = [
+        Array.from({ length: ids.length }, () => 1 / payload.vertices),
+        ...iterationSnapshots,
+      ];
       setActiveGraph({ nodes: positions, edges: graphEdges, snapshots: graphSnapshots, result: payload as GraphXResponse });
       setGraphXMode(true); setStep(0); setSelected(0);
     } catch (error) { setApiError(error instanceof Error ? error.message : "GraphX request failed"); }
@@ -347,8 +352,8 @@ export default function App() {
           <div className="insight-card">
             <div className="card-title"><Activity size={16} /> ITERATION INSIGHT</div>
             <div className="big-number">{step}<span> / {maxSteps}</span></div>
-            <p>{graphXMode ? `GraphX iteration ${activeGraph?.result.iterations[step]?.iteration ?? step}. Scores below are read from the actual Spark output.` : explanation}</p>
-            <div className="delta-row"><span>RANK CHANGE (L1)</span><strong>{delta.toFixed(5)}</strong></div>{graphXMode && activeGraph && <div className="delta-row"><span>DANGLING MASS</span><strong>{(activeGraph.result.iterations[step]?.dangling_mass ?? 0).toFixed(5)}</strong></div>}
+            <p>{graphXMode ? `GraphX iteration ${graphIteration?.iteration ?? 0}. Scores below are read from the actual Spark output.` : explanation}</p>
+            <div className="delta-row"><span>RANK CHANGE (L1)</span><strong>{delta.toFixed(5)}</strong></div>{graphXMode && activeGraph && <div className="delta-row"><span>DANGLING MASS</span><strong>{(graphIteration?.dangling_mass ?? 0).toFixed(5)}</strong></div>}
           </div>
           <div className="insight-card selected-card">
             <div className="card-title"><Gauge size={16} /> SELECTED WEB PAGE</div>
