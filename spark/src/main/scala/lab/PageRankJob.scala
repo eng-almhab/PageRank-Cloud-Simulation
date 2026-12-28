@@ -37,7 +37,7 @@ object PageRankJob {
       val initialRank = 1.0 / vertexCount.toDouble
       val initialVertices: RDD[(VertexId, (Double, Int))] =
         graph.outerJoinVertices(graph.outDegrees) {
-          case (_, _, degree) => (initialRank, degree.getOrElse(0))
+          (id, attr, degree) => (initialRank, degree.getOrElse(0))
         }.vertices
 
       var rankGraph = Graph(initialVertices, graph.edges).persist(StorageLevel.MEMORY_AND_DISK)
