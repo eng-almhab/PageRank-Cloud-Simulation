@@ -117,12 +117,20 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/session", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : { authenticated: false })
+      .then((data) => { if (mounted) setAuthenticated(Boolean(data.authenticated)); })
+      .catch(() => { if (mounted) setAuthenticated(false); });
+    return () => { mounted = false; };
+  }, []);
   const [nodeCount, setNodeCount] = useState(1000);
   const [apiError, setApiError] = useState("");
   const nodes = activeGraph?.nodes ?? localGraph.nodes;
   const edges = activeGraph?.edges ?? localGraph.edges;
   const snapshots = activeGraph?.snapshots ?? localSnapshots;
-  const maxSteps = Math.max(1, snapshots.length - 1);
+  const maxSteps = Math.max(0, snapshots.length - 1);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(850);
