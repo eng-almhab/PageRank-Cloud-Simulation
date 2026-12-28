@@ -66,8 +66,7 @@ object PageRankJob {
           rankGraph.vertices.leftOuterJoin(contributions).mapValues {
             case ((_, outDegree), incoming) =>
               val received = incoming.getOrElse(0.0)
-              val nextRank = (1.0 - Damping) / vertexCount.toDouble +
-                Damping * (received + danglingMass / vertexCount.toDouble)
+              val nextRank = PageRankMath.nextRank(Damping, vertexCount, received, danglingMass)
               (nextRank, outDegree)
           }
 
