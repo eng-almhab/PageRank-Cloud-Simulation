@@ -29,6 +29,17 @@ class SyntheticGraphTests(unittest.TestCase):
             self.assertEqual({source for source, _ in edges}, set(range(1, 40)))
             self.assertNotIn(40, {source for source, _ in edges})
 
+    def test_high_degree_generation_stops_at_available_capacity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            edge_file = Path(temp) / "dense.txt"
+            count = create_edge_file(edge_file, nodes=10, degree=10, seed=7)
+            edges = [tuple(map(int, line.split())) for line in edge_file.read_text().splitlines()]
+
+            self.assertEqual(count, 81)
+            self.assertEqual(len(edges), len(set(edges)))
+            self.assertTrue(all(source != target for source, target in edges))
+            self.assertNotIn(10, {source for source, _ in edges})
+
     def test_rank_parts_are_sorted_and_limited(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "ranks"
