@@ -1,0 +1,4 @@
+# Replace with the hostname configured in your dynamic DNS provider.
+your-hostname.example {
+    reverse_proxy 127.0.0.1:8000
+}
