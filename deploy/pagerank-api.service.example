@@ -1,0 +1,20 @@
+[Unit]
+Description=PageRank GraphX API
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/pagerank
+Environment="SPARK_HOME=/opt/spark"
+Environment="PATH=/opt/spark/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+Environment="SPARK_SUBMIT=/opt/spark/bin/spark-submit"
+Environment="SPARK_MASTER=local[*]"
+Environment="PAGERANK_JAR=/opt/pagerank/spark/target/scala-2.12/pagerank-graphx-lab_2.12-1.0.jar"
+EnvironmentFile=/etc/pagerank-api.env
+ExecStart=/opt/pagerank/.venv/bin/uvicorn backend.api:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
