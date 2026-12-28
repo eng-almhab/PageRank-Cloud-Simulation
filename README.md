@@ -125,6 +125,10 @@ The reverse proxy should also apply sensible rate limits because every GraphX re
 - `POST /api/logout`: clears the session cookie.
 - `POST /run`: service endpoint protected by `X-API-Key`.
 
+## Automated validation
+
+GitHub Actions compiles the Scala GraphX job, checks backend Python syntax, runs backend unit tests for deterministic synthetic graph generation and snapshot parsing, and builds the React/Three.js frontend.
+
 ## Recommended test sequence
 
 1. Confirm the backend health endpoint reports that the GraphX JAR exists.
@@ -136,7 +140,7 @@ The reverse proxy should also apply sensible rate limits because every GraphX re
 ## Security and cost
 
 - Keep API keys, login password and session secret out of GitHub and frontend bundles.
-- Use HTTPS and `COOKIE_SECURE=true) in production.
+- Use HTTPS and `COOKIE_SECURE=true` in production.
 - Restrict SSH access and do not expose Spark ports.
 - Monitor VM resource usage; shut down or remove any resource that would incur charges.
 
