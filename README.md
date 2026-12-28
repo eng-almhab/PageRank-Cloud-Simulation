@@ -21,6 +21,8 @@ The frontend has two modes:
 
 ## Teaching visualization
 
+For a step-by-step classroom walkthrough and a worked first-iteration calculation, see the [Instructor Demonstration Guide](docs/PAGERANK_3D_DEMO_GUIDE.md).
+
 - **Animated flow particles** travel in the direction of each hyperlink. Their per-edge intensity is based on the source page's current rank divided by its displayed outgoing-link count.
 - **PageRank contribution panel** lists incoming source pages, their previous-iteration ranks, outgoing-link counts, and the calculated damped share sent along each displayed link.
 - In Learning Mode, the contribution breakdown is calculated against the complete teaching graph. In GraphX Live, the 3D graph is sampled, so the displayed per-link breakdown is explicitly an estimate based on visible links; GraphX itself computes using the full generated graph.
