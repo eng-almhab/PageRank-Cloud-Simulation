@@ -14,3 +14,6 @@ button,select,input{font:inherit}.app-shell{max-width:1480px;margin:0 auto;paddi
 
 
 .contribution-card{padding-bottom:13px}.contribution-total{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;margin:12px 0 5px;background:#10243a;border:1px solid #23415b;border-radius:7px}.contribution-total span{font:8px 'DM Mono',monospace;letter-spacing:.08em;color:#7f9ab5}.contribution-total strong{font:11px 'DM Mono',monospace;color:#fbbf24}.contribution-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 2px;border-bottom:1px solid #1b293d}.contribution-row div{display:flex;flex-direction:column;gap:4px;min-width:0}.contribution-row div strong{font-size:10px;color:#d7e8f7}.contribution-row small{font-size:8px;color:#7489a3}.contribution-row>b{font:10px 'DM Mono',monospace;color:#7dd3fc;white-space:nowrap}.contribution-note{font-size:8px;line-height:1.65;color:#7187a0;margin:10px 0 0}
+
+
+.particle-legend{position:absolute;top:14px;left:16px;display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid #28506a;border-radius:6px;background:rgba(8,20,34,.86);color:#91c9e5;font:8px 'DM Mono',monospace;letter-spacing:.06em;pointer-events:none}.particle-legend i{width:6px;height:6px;border-radius:50%;background:#67e8f9;box-shadow:0 0 9px #38bdf8}
