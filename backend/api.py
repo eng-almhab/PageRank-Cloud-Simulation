@@ -106,7 +106,7 @@ def create_edge_file(path: Path, nodes: int, degree: int, seed: int) -> int:
     edges = {(i, i + 1) for i in range(1, nodes)}
     target = min(nodes * degree, nodes * (nodes - 1))
     while len(edges) < target:
-        u, v = rng.randint(1, nodes), rng.randint(1, nodes)
+        # Keep the final vertex dangling so every generated graph includes a testable dangling page.\n        u, v = rng.randint(1, nodes - 1), rng.randint(1, nodes)
         if u != v:
             edges.add((u, v))
     with path.open("w", encoding="utf-8") as stream:
