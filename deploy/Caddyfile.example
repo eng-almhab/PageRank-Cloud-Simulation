@@ -1,4 +1,18 @@
-# Replace with the hostname configured in your dynamic DNS provider.
+# Serve the React 3D lab and proxy API calls on one HTTPS origin.
+# Replace with the public DNS hostname pointing to this VM.
 your-hostname.example {
-    reverse_proxy 127.0.0.1:8000
+    encode zstd gzip
+
+    # Keep API routes on FastAPI; browser session cookies stay same-origin.
+    @api path /api/* /health /run
+    handle @api {
+        reverse_proxy 127.0.0.1:8000
+    }
+
+    # React/Vite production build.
+    handle {
+        root * /opt/pagerank/frontend/dist
+        try_files {path} /index.html
+        file_server
+    }
 }
