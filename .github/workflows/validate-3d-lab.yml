@@ -24,9 +24,9 @@ jobs:
       - name: Set up sbt
         uses: sbt/setup-sbt@v1
 
-      - name: Compile Spark GraphX job
+      - name: Compile and test Spark GraphX job
         working-directory: spark
-        run: sbt -batch clean compile
+        run: sbt -batch clean test
 
       - name: Set up Python
         uses: actions/setup-python@v5
