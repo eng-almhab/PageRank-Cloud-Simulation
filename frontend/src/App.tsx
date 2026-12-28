@@ -318,7 +318,7 @@ export default function App() {
               <color attach="background" args={["#080f1d"]} />
               <GraphScene nodes={nodes} edges={edges} ranks={ranks} selected={selected} onSelect={setSelected} />
             </Canvas>
-            <div className="graph-legend"><span><i className="legend-dot low" />LOW</span><span><i className="legend-dot mid" />MEDIUM</span><span><i className="legend-dot high" />HIGH</span></div>
+            <div className="graph-legend"><span><i className="legend-dot low" />LOW</span><span><i className="legend-dot mid" />MEDIUM</span><span><i className="legend-dot high" />HIGH</span></div>\n            <div className="particle-legend"><i /> PARTICLES = PAGE RANK CONTRIBUTION FLOW</div>
             <div className="graph-count">{graphXMode && activeGraph ? activeGraph.result.vertices.toLocaleString() : nodes.length} PAGES <b>·</b> {graphXMode && activeGraph ? activeGraph.result.edges.toLocaleString() : edges.length} HYPERLINKS {graphXMode ? "· 3D SAMPLE" : ""}</div>
           </div>
           <div className="timeline">
@@ -384,9 +384,9 @@ export default function App() {
       <section className="learning-strip">
         <div><span className="section-kicker">THE CORE IDEA</span><h2>Importance is passed through links.</h2></div>
         <p>A page gains importance when other important pages link to it. The damping factor models the chance that a user follows a link rather than jumping to another page.</p>
-        <div className="formula">PR(A) = (1 − d) / N + d Σ <small>PR(Tᵢ) / C(Tᵢ)</small></div>
+        <div className="formula">PRₜ₊₁(A) = (1 − d) / N + d <small>Σ PRₜ(T) / C(T) + Dₜ / N</small><small>Incoming link shares + redistributed dangling-page rank</small></div>
       </section>
-      <footer><span>PageRank 3D Learning Lab</span><span>CLIENT-SIDE TEACHING SIMULATION · SYNTHETIC DATA</span></footer>
+      <footer><span>PageRank 3D Learning Lab</span><span>{graphXMode ? "SPARK GRAPHX COMPUTATION · 3D DISPLAY SAMPLE" : "CLIENT-SIDE TEACHING SIMULATION · SYNTHETIC DATA"}</span></footer>
     </main>
   );
 }
