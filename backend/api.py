@@ -3,13 +3,15 @@ from __future__ import annotations
 import os
 import random
 import secrets
+import hashlib
+import hmac
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="PageRank GraphX Cloud API", version="1.1.0")
@@ -17,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 JAR = Path(os.getenv("PAGERANK_JAR", str(ROOT / "spark/target/scala-2.12/pagerank-graphx-lab_2.12-1.0.jar")))
 SPARK_SUBMIT = os.getenv("SPARK_SUBMIT", "spark-submit")
 API_KEY = os.getenv("PAGERANK_API_KEY", "")
+APP_PASSWORD = os.getenv("PAGERANK_APP_PASSWORD", "")
+SESSION_SECRET = os.getenv("PAGERANK_SESSION_SECRET", "")
+SESSION_COOKIE = "pagerank_session"
+SESSION_TTL_SECONDS = 8 * 60 * 60
 
 
 class RunRequest(BaseModel):
@@ -27,6 +33,63 @@ class RunRequest(BaseModel):
     partitions: int = Field(default=4, ge=1, le=32)
     tolerance: float = Field(default=0.000001, gt=0, le=0.01)
     max_iterations: int = Field(default=30, ge=1, le=100)
+
+
+class LoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+def create_session_token() -> str:
+    issued_at = str(int(time.time()))
+    signature = hmac.new(SESSION_SECRET.encode(), issued_at.encode(), hashlib.sha256).hexdigest()
+    return f"{issued_at}.{signature}"
+
+
+def valid_session(token: str | None) -> bool:
+    if not token or not SESSION_SECRET:
+        return False
+    try:
+        issued_at, signature = token.split(".", 1)
+        timestamp = int(issued_at)
+    except (ValueError, TypeError):
+        return False
+    age = int(time.time()) - timestamp
+    expected = hmac.new(SESSION_SECRET.encode(), issued_at.encode(), hashlib.sha256).hexdigest()
+    return 0 <= age <= SESSION_TTL_SECONDS and hmac.compare_digest(expected, signature)
+
+
+@app.post("/api/session")
+def create_app_session(payload: LoginRequest, response: Response):
+    if not APP_PASSWORD or not SESSION_SECRET:
+        raise HTTPException(status_code=503, detail="App login is not configured on the server")
+    if not hmac.compare_digest(APP_PASSWORD, payload.password):
+        raise HTTPException(status_code=401, detail="Incorrect access password")
+    response.set_cookie(
+        key=SESSION_COOKIE, value=create_session_token(), httponly=True,
+        secure=os.getenv("COOKIE_SECURE", "true").lower() == "true",
+        samesite="strict", max_age=SESSION_TTL_SECONDS, path="/",
+    )
+    return {"authenticated": True, "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.post("/api/logout")
+def logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+    return {"authenticated": False}
+
+
+@app.get("/api/session")
+def session_status(request: Request):
+    return {"authenticated": valid_session(request.cookies.get(SESSION_COOKIE))}
+
+
+@app.post("/api/run")
+def run_authenticated_pagerank(request: RunRequest, http_request: Request):
+    if not valid_session(http_request.cookies.get(SESSION_COOKIE)):
+        raise HTTPException(status_code=401, detail="Please sign in to run a GraphX simulation")
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="GraphX API key is not configured on the server")
+    return run_pagerank(request, API_KEY)
 
 
 @app.get("/health")
