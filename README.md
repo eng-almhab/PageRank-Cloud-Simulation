@@ -19,6 +19,14 @@ The frontend has two modes:
 - **Learning Mode:** a small client-side teaching example for explaining the algorithm.
 - **GraphX Live:** signs in to the backend, submits a synthetic graph request, and displays actual iteration scores returned by GraphX. The 3D view is a representative subgraph; the backend calculates PageRank over the complete generated graph.
 
+## Teaching visualization
+
+- **Animated flow particles** travel in the direction of each hyperlink. Their per-edge intensity is based on the source page's current rank divided by its displayed outgoing-link count.
+- **PageRank contribution panel** lists incoming source pages, their previous-iteration ranks, outgoing-link counts, and the calculated damped share sent along each displayed link.
+- In Learning Mode, the contribution breakdown is calculated against the complete teaching graph. In GraphX Live, the 3D graph is sampled, so the displayed per-link breakdown is explicitly an estimate based on visible links; GraphX itself computes using the full generated graph.
+- The iteration controls let students pause, step, reset, and inspect how page scores and incoming contributions change.
+- The displayed recurrence includes dangling-page redistribution: `PR_(t+1)(A) = (1-d)/N + d * (sum_incoming(PR_t(T)/C(T)) + D_t/N)`, where `D_t` is the total rank held by pages with no outgoing links.
+
 ## Important execution boundary
 
 The deployment template uses `SPARK_MASTER=local[*]`. This runs Spark on one cloud VM using its available CPU cores. The number of graph partitions is not the number of worker machines, so this configuration is **not a multi-machine Spark cluster**.
