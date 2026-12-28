@@ -102,7 +102,7 @@ function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
           selected={selected === node.id} onSelect={onSelect} />
       ))}
       {selected !== null && <Html position={positions.get(selected)!} distanceFactor={10}>
-        <div className="node-tag">Page {selected + 1}</div>
+        <div className="node-tag">Page {nodes[selected]?.actualId ?? selected + 1}</div>
       </Html>}
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
     </>
@@ -233,7 +233,7 @@ export default function App() {
             <div className="graph-count">{graphXMode && activeGraph ? activeGraph.result.vertices.toLocaleString() : nodes.length} PAGES <b>·</b> {graphXMode && activeGraph ? activeGraph.result.edges.toLocaleString() : edges.length} HYPERLINKS {graphXMode ? "· 3D SAMPLE" : ""}</div>
           </div>
           <div className="timeline">
-            <div className="timeline-label"><span>ITERATION</span><strong>{String(step).padStart(2, "0")} <small>/ {MAX_STEPS}</small></strong></div>
+            <div className="timeline-label"><span>ITERATION</span><strong>{String(step).padStart(2, "0")} <small>/ {maxSteps}</small></strong></div>
             <input aria-label="Iteration" type="range" min="0" max={maxSteps} value={step} onChange={(event) => { setPlaying(false); setStep(Number(event.target.value)); }} />
             <div className="timeline-ends"><span>INITIAL RANK</span><span>ITERATIVE PROPAGATION</span><span>CONVERGENCE</span></div>
           </div>
@@ -257,7 +257,7 @@ export default function App() {
         <aside className="side-column">
           <div className="insight-card">
             <div className="card-title"><Activity size={16} /> ITERATION INSIGHT</div>
-            <div className="big-number">{step}<span> / {MAX_STEPS}</span></div>
+            <div className="big-number">{step}<span> / {maxSteps}</span></div>
             <p>{graphXMode ? `GraphX iteration ${activeGraph?.result.iterations[step]?.iteration ?? step}. Scores below are read from the actual Spark output.` : explanation}</p>
             <div className="delta-row"><span>RANK CHANGE (L1)</span><strong>{delta.toFixed(5)}</strong></div>{graphXMode && activeGraph && <div className="delta-row"><span>DANGLING MASS</span><strong>{(activeGraph.result.iterations[step]?.dangling_mass ?? 0).toFixed(5)}</strong></div>}
           </div>
