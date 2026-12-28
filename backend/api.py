@@ -104,7 +104,8 @@ def health():
 def create_edge_file(path: Path, nodes: int, degree: int, seed: int) -> int:
     rng = random.Random(seed)
     edges = {(i, i + 1) for i in range(1, nodes)}
-    # The final vertex has no outgoing links, so only (nodes - 1)^2 edges are possible.\n    target = min(nodes * degree, (nodes - 1) * (nodes - 1))
+    # The final vertex has no outgoing links, so only (nodes - 1)^2 edges are possible.
+    target = min(nodes * degree, (nodes - 1) * (nodes - 1))
     while len(edges) < target:
         # Keep the final vertex dangling so every generated graph includes a testable dangling page.
         u, v = rng.randint(1, nodes - 1), rng.randint(1, nodes)
