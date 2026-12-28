@@ -3,9 +3,27 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Line, Stars, Html } from "@react-three/drei";
 import { Activity, BookOpen, CircleHelp, Gauge, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
-type NodeData = { id: number; position: [number, number, number] };
+type NodeData = { id: number; actualId?: number; position: [number, number, number] };
 type Edge = { source: number; target: number };
 type Snapshot = number[];
+
+type GraphXResponse = {
+  vertices: number;
+  edges: number;
+  iteration_count: number;
+  converged: boolean;
+  final_delta: number;
+  elapsed_seconds: number;
+  compute_seconds: number;
+  partitions: number;
+  execution_mode: string;
+  engine: string;
+  ranking: { id: number; score: number }[];
+  iterations: { iteration: number; delta: number; dangling_mass: number; scores: { id: number; score: number }[] }[];
+  visualization: { node_ids: number[]; edges: Edge[]; node_count: number; edge_count: number; note: string };
+};
+type ActiveGraph = { nodes: NodeData[]; edges: Edge[]; snapshots: Snapshot[]; result: GraphXResponse };
+
 
 const NODE_COUNT = 34;
 const DAMPING = 0.85;
@@ -16,7 +34,7 @@ function makeGraph() {
     const t = index * 2.399963;
     const radius = 3.1 + (index % 5) * 0.2;
     const y = Math.sin(index * 1.7) * 1.55;
-    return { id: index, position: [Math.cos(t) * radius, y, Math.sin(t) * radius] };
+    return { id: index, actualId: index + 1, position: [Math.cos(t) * radius, y, Math.sin(t) * radius] };
   });
   const edges: Edge[] = [];
   for (let i = 0; i < NODE_COUNT; i += 1) {
@@ -92,8 +110,19 @@ function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
 }
 
 export default function App() {
-  const { nodes, edges } = useMemo(makeGraph, []);
-  const snapshots = useMemo(() => calculateSnapshots(edges, nodes.length), [edges, nodes.length]);
+  const localGraph = useMemo(makeGraph, []);
+  const localSnapshots = useMemo(() => calculateSnapshots(localGraph.edges, localGraph.nodes.length), [localGraph]);
+  const [activeGraph, setActiveGraph] = useState<ActiveGraph | null>(null);
+  const [graphXMode, setGraphXMode] = useState(false);
+  const [password, setPassword] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [nodeCount, setNodeCount] = useState(1000);
+  const [apiError, setApiError] = useState("");
+  const nodes = activeGraph?.nodes ?? localGraph.nodes;
+  const edges = activeGraph?.edges ?? localGraph.edges;
+  const snapshots = activeGraph?.snapshots ?? localSnapshots;
+  const maxSteps = Math.max(1, snapshots.length - 1);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(850);
@@ -102,20 +131,62 @@ export default function App() {
   const ranked = useMemo(() => ranks.map((score, id) => ({ id, score })).sort((a, b) => b.score - a.score), [ranks]);
   const incoming = selected === null ? [] : edges.filter((edge) => edge.target === selected).map((edge) => edge.source);
   const outgoing = selected === null ? [] : edges.filter((edge) => edge.source === selected).map((edge) => edge.target);
-  const delta = step === 0 ? 0 : ranks.reduce((sum, score, index) => sum + Math.abs(score - snapshots[step - 1][index]), 0);
+  const delta = activeGraph ? (activeGraph.result.iterations[step]?.delta ?? 0) : (step === 0 ? 0 : ranks.reduce((sum, score, index) => sum + Math.abs(score - snapshots[step - 1][index]), 0));
+  const selectedPageId = selected === null ? null : (nodes[selected]?.actualId ?? selected + 1);
 
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => {
       setStep((current) => {
-        if (current >= MAX_STEPS) { setPlaying(false); return current; }
+        if (current >= maxSteps) { setPlaying(false); return current; }
         return current + 1;
       });
     }, speed);
     return () => window.clearInterval(timer);
-  }, [playing, speed]);
+  }, [playing, speed, maxSteps]);
 
   const reset = () => { setPlaying(false); setStep(0); };
+  const signIn = async () => {
+    setApiError("");
+    try {
+      const response = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ password }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail ?? "Sign-in failed");
+      setAuthenticated(true);
+    } catch (error) { setApiError(error instanceof Error ? error.message : "Could not sign in"); }
+  };
+  const runGraphX = async () => {
+    setBusy(true); setApiError(""); setPlaying(false);
+    try {
+      const response = await fetch("/api/run", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: "Google-style Web", nodes: nodeCount, avg_out_degree: 4, seed: 42, partitions: 4, tolerance: 0.000001, max_iterations: 30 })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail ?? "GraphX simulation failed");
+      const ids = payload.visualization.node_ids as number[];
+      const indexById = new Map(ids.map((id, index) => [id, index]));
+      const positions: NodeData[] = ids.map((actualId, index) => {
+        const angle = index * 2.399963;
+        const radius = 3.1 + (index % 5) * 0.2;
+        return { id: index, actualId, position: [Math.cos(angle) * radius, Math.sin(index * 1.7) * 1.55, Math.sin(angle) * radius] };
+      });
+      const graphEdges: Edge[] = payload.visualization.edges.flatMap((edge: Edge) => {
+        const source = indexById.get(edge.source); const target = indexById.get(edge.target);
+        return source === undefined || target === undefined ? [] : [{ source, target }];
+      });
+      const graphSnapshots: Snapshot[] = payload.iterations.map((snapshot: GraphXResponse["iterations"][number]) => {
+        const scores = Array.from({ length: ids.length }, () => 0);
+        snapshot.scores.forEach((row) => { const index = indexById.get(row.id); if (index !== undefined) scores[index] = row.score; });
+        return scores;
+      });
+      if (!graphSnapshots.length) throw new Error("GraphX returned no iteration snapshots");
+      setActiveGraph({ nodes: positions, edges: graphEdges, snapshots: graphSnapshots, result: payload as GraphXResponse });
+      setGraphXMode(true); setStep(0); setSelected(0);
+    } catch (error) { setApiError(error instanceof Error ? error.message : "GraphX request failed"); }
+    finally { setBusy(false); }
+  };
+  const returnToLearning = () => { setPlaying(false); setGraphXMode(false); setActiveGraph(null); setStep(0); setSelected(0); };
   const explanation = step === 0
     ? "Every page starts with an equal share of importance."
     : "Each page receives importance from pages that link to it. A source page divides its score among its outgoing links.";
@@ -125,7 +196,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand-mark">PR</div>
         <div className="brand-copy"><strong>PageRank <span>3D Lab</span></strong><small>BIG DATA • INTERACTIVE LEARNING</small></div>
-        <div className="top-pill"><span className="live-dot" /> EDUCATION MODE</div>
+        <div className="top-pill"><span className="live-dot" /> {graphXMode ? "GRAPHX LIVE" : "LEARNING MODE"}</div>
       </header>
 
       <section className="intro">
@@ -137,6 +208,16 @@ export default function App() {
         <div className="intro-note"><CircleHelp size={17} /><span>Fictional web pages and links. This is an educational model, not Google's production ranking system.</span></div>
       </section>
 
+      <section className="mode-bar">
+        <div className="mode-copy"><strong>{graphXMode ? "Apache Spark GraphX results" : "Learning Mode"}</strong><span>{graphXMode ? "Actual distributed-graph algorithm output · sampled 3D view" : "Local teaching example · 34 synthetic pages"}</span></div>
+        <div className="mode-actions">
+          {graphXMode ? <button className="mode-button" onClick={returnToLearning}>Back to Learning Mode</button> : <>
+            {!authenticated ? <><input aria-label="Lab access password" type="password" placeholder="Lab access password" value={password} onChange={(event) => setPassword(event.target.value)} /><button className="mode-button" onClick={signIn}>Sign in</button></> : <><select value={nodeCount} onChange={(event) => setNodeCount(Number(event.target.value))}><option value={1000}>1,000 pages</option><option value={5000}>5,000 pages</option><option value={10000}>10,000 pages</option><option value={25000}>25,000 pages</option></select><button className="mode-button primary-mode" disabled={busy} onClick={runGraphX}>{busy ? "Running GraphX…" : "Run GraphX"}</button></>}
+          </>}
+        </div>
+      </section>
+      {apiError && <div className="api-error" role="alert">{apiError}</div>}
+      {graphXMode && activeGraph && <section className="result-banner"><span><b>{activeGraph.result.engine}</b> · {activeGraph.result.vertices.toLocaleString()} vertices · {activeGraph.result.edges.toLocaleString()} links</span><span>{activeGraph.result.elapsed_seconds.toFixed(2)}s · {activeGraph.result.converged ? "Converged" : "Max iterations reached"} · {activeGraph.result.partitions} partitions</span><small>{activeGraph.result.visualization.note} Execution: {activeGraph.result.execution_mode}.</small></section>}
       <section className="workspace">
         <div className="visual-panel">
           <div className="panel-heading">
@@ -149,11 +230,11 @@ export default function App() {
               <GraphScene nodes={nodes} edges={edges} ranks={ranks} selected={selected} onSelect={setSelected} />
             </Canvas>
             <div className="graph-legend"><span><i className="legend-dot low" />LOW</span><span><i className="legend-dot mid" />MEDIUM</span><span><i className="legend-dot high" />HIGH</span></div>
-            <div className="graph-count">{nodes.length} PAGES <b>·</b> {edges.length} HYPERLINKS</div>
+            <div className="graph-count">{graphXMode && activeGraph ? activeGraph.result.vertices.toLocaleString() : nodes.length} PAGES <b>·</b> {graphXMode && activeGraph ? activeGraph.result.edges.toLocaleString() : edges.length} HYPERLINKS {graphXMode ? "· 3D SAMPLE" : ""}</div>
           </div>
           <div className="timeline">
             <div className="timeline-label"><span>ITERATION</span><strong>{String(step).padStart(2, "0")} <small>/ {MAX_STEPS}</small></strong></div>
-            <input aria-label="Iteration" type="range" min="0" max={MAX_STEPS} value={step} onChange={(event) => { setPlaying(false); setStep(Number(event.target.value)); }} />
+            <input aria-label="Iteration" type="range" min="0" max={maxSteps} value={step} onChange={(event) => { setPlaying(false); setStep(Number(event.target.value)); }} />
             <div className="timeline-ends"><span>INITIAL RANK</span><span>ITERATIVE PROPAGATION</span><span>CONVERGENCE</span></div>
           </div>
           <div className="transport">
@@ -162,7 +243,7 @@ export default function App() {
               <button className="control-button primary" onClick={() => setPlaying((value) => !value)} title={playing ? "Pause" : "Play"}>
                 {playing ? <Pause size={16} /> : <Play size={16} />}
               </button>
-              <button className="control-button" onClick={() => { setPlaying(false); setStep((value) => Math.min(MAX_STEPS, value + 1)); }} title="Next step"><SkipForward size={16} /></button>
+              <button className="control-button" onClick={() => { setPlaying(false); setStep((value) => Math.min(maxSteps, value + 1)); }} title="Next step"><SkipForward size={16} /></button>
             </div>
             <label className="speed-control">SPEED
               <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
@@ -177,22 +258,22 @@ export default function App() {
           <div className="insight-card">
             <div className="card-title"><Activity size={16} /> ITERATION INSIGHT</div>
             <div className="big-number">{step}<span> / {MAX_STEPS}</span></div>
-            <p>{explanation}</p>
-            <div className="delta-row"><span>RANK CHANGE (L1)</span><strong>{delta.toFixed(5)}</strong></div>
+            <p>{graphXMode ? `GraphX iteration ${activeGraph?.result.iterations[step]?.iteration ?? step}. Scores below are read from the actual Spark output.` : explanation}</p>
+            <div className="delta-row"><span>RANK CHANGE (L1)</span><strong>{delta.toFixed(5)}</strong></div>{graphXMode && activeGraph && <div className="delta-row"><span>DANGLING MASS</span><strong>{(activeGraph.result.iterations[step]?.dangling_mass ?? 0).toFixed(5)}</strong></div>}
           </div>
           <div className="insight-card selected-card">
             <div className="card-title"><Gauge size={16} /> SELECTED WEB PAGE</div>
             {selected === null ? <p className="muted">Select a node in the 3D graph to inspect it.</p> : <>
-              <h3>Page {selected + 1}</h3>
+              <h3>Page {selectedPageId}</h3>
               <div className="score-block"><span>PageRank score</span><strong>{ranks[selected].toFixed(6)}</strong></div>
               <div className="link-stats"><div><strong>{incoming.length}</strong><span>INCOMING</span></div><div><strong>{outgoing.length}</strong><span>OUTGOING</span></div></div>
-              <div className="link-list"><span>LINKS TO</span><p>{outgoing.length ? outgoing.map((id) => `Page ${id + 1}`).join(" · ") : "No outgoing links"}</p></div>
+              <div className="link-list"><span>LINKS TO</span><p>{outgoing.length ? outgoing.map((id) => `Page ${nodes[id]?.actualId ?? id + 1}`).join(" · ") : "No outgoing links"}</p></div>
             </>}
           </div>
           <div className="insight-card ranking-card">
             <div className="card-title">TOP-RANKED PAGES <span>LIVE</span></div>
             {ranked.slice(0, 5).map((item, index) => <button className={selected === item.id ? "rank-row active" : "rank-row"} key={item.id} onClick={() => setSelected(item.id)}>
-              <span className="rank-index">{String(index + 1).padStart(2, "0")}</span><span className="rank-name">Page {item.id + 1}</span><strong>{item.score.toFixed(5)}</strong>
+              <span className="rank-index">{String(index + 1).padStart(2, "0")}</span><span className="rank-name">Page {nodes[item.id]?.actualId ?? item.id + 1}</span><strong>{item.score.toFixed(5)}</strong>
             </button>)}
           </div>
         </aside>
