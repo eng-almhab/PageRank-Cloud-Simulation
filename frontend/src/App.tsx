@@ -26,23 +26,33 @@ type GraphXResponse = {
 type ActiveGraph = { nodes: NodeData[]; edges: Edge[]; snapshots: Snapshot[]; result: GraphXResponse };
 
 
-const NODE_COUNT = 34;
+const NODE_COUNT = 10;
 const DAMPING = 0.85;
-const MAX_STEPS = 20;
+const MAX_STEPS = 30;
 
 function makeGraph() {
   const nodes: NodeData[] = Array.from({ length: NODE_COUNT }, (_, index) => {
-    const t = index * 2.399963;
-    const radius = 3.1 + (index % 5) * 0.2;
-    const y = Math.sin(index * 1.7) * 1.55;
-    return { id: index, actualId: index + 1, position: [Math.cos(t) * radius, y, Math.sin(t) * radius] };
+    const angle = (index / NODE_COUNT) * Math.PI * 2;
+    const radius = index === 0 ? 0.65 : 3.45;
+    const y = index === 0 ? 0.15 : Math.sin(index * 1.3) * 0.8;
+    return {
+      id: index,
+      actualId: index + 1,
+      position: [Math.cos(angle) * radius, y, Math.sin(angle) * radius],
+    };
   });
-  const edges: Edge[] = [];
-  for (let i = 0; i < NODE_COUNT; i += 1) {
-    edges.push({ source: i, target: (i + 1) % NODE_COUNT });
-    edges.push({ source: i, target: (i * 7 + 11) % NODE_COUNT });
-    if (i % 3 === 0) edges.push({ source: i, target: (i + 9) % NODE_COUNT });
-  }
+  // Page 10 is deliberately dangling to demonstrate dangling-mass redistribution.
+  const edges: Edge[] = [
+    { source: 0, target: 1 }, { source: 0, target: 2 }, { source: 0, target: 3 },
+    { source: 1, target: 2 }, { source: 1, target: 3 },
+    { source: 2, target: 0 }, { source: 2, target: 3 }, { source: 2, target: 4 },
+    { source: 3, target: 4 },
+    { source: 4, target: 2 }, { source: 4, target: 5 },
+    { source: 5, target: 3 }, { source: 5, target: 6 },
+    { source: 6, target: 4 }, { source: 6, target: 7 },
+    { source: 7, target: 6 }, { source: 7, target: 8 },
+    { source: 8, target: 6 }, { source: 8, target: 9 },
+  ];
   return { nodes, edges };
 }
 
@@ -154,7 +164,18 @@ function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
         const start = positions.get(edge.source)!;
         const end = positions.get(edge.target)!;
         const isActive = selected === edge.source || selected === edge.target;
-        return <Line key={index} points={[start, end]} color={isActive ? "#38bdf8" : "#26364d"} transparent opacity={isActive ? 0.9 : 0.34} lineWidth={isActive ? 1.4 : 0.65} />;
+        const startVector = new THREE.Vector3(...start);
+        const endVector = new THREE.Vector3(...end);
+        const direction = endVector.clone().sub(startVector).normalize();
+        const arrowPosition = startVector.clone().lerp(endVector, 0.82);
+        const arrowRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+        return <group key={index}>
+          <Line points={[start, end]} color={isActive ? "#38bdf8" : "#26364d"} transparent opacity={isActive ? 0.9 : 0.34} lineWidth={isActive ? 1.4 : 0.65} />
+          <mesh position={arrowPosition} quaternion={arrowRotation}>
+            <coneGeometry args={[0.065, 0.19, 8]} />
+            <meshBasicMaterial color={isActive ? "#7dd3fc" : "#52677f"} transparent opacity={isActive ? 0.95 : 0.7} />
+          </mesh>
+        </group>;
       })}
       <FlowParticles nodes={nodes} edges={edges} ranks={ranks} />
       {nodes.map((node) => (
@@ -313,7 +334,7 @@ export default function App() {
       </section>
 
       <section className="mode-bar">
-        <div className="mode-copy"><strong>{graphXMode ? "Apache Spark GraphX results" : "Learning Mode"}</strong><span>{graphXMode ? "Actual distributed-graph algorithm output · sampled 3D view" : "Local teaching example · 34 synthetic pages"}</span></div>
+        <div className="mode-copy"><strong>{graphXMode ? "Apache Spark GraphX results" : "Learning Mode"}</strong><span>{graphXMode ? "Actual distributed-graph algorithm output · sampled 3D view" : "Local teaching example · 10 synthetic pages"}</span></div>
         <div className="mode-actions">
           {graphXMode ? <button className="mode-button" onClick={returnToLearning}>Back to Learning Mode</button> : <>
             {!authenticated ? <><input aria-label="Lab access password" type="password" placeholder="Lab access password" value={password} onChange={(event) => setPassword(event.target.value)} /><button className="mode-button" onClick={signIn}>Sign in</button></> : <><select value={nodeCount} onChange={(event) => setNodeCount(Number(event.target.value))}><option value={1000}>1,000 pages</option><option value={5000}>5,000 pages</option><option value={10000}>10,000 pages</option><option value={25000}>25,000 pages</option></select><button className="mode-button primary-mode" disabled={busy} onClick={runGraphX}>{busy ? "Running GraphX…" : "Run GraphX"}</button></>}
