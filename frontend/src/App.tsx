@@ -223,6 +223,16 @@ export default function App() {
       .sort((a, b) => b.contribution - a.contribution);
   }, [selected, step, snapshots, edges, nodes]);
   const teleportContribution = (1 - DAMPING) / (activeGraph?.result.vertices ?? nodes.length);
+  const danglingRedistribution = useMemo(() => {
+    if (step === 0) return 0;
+    const totalVertices = activeGraph?.result.vertices ?? nodes.length;
+    if (activeGraph) return DAMPING * (graphIteration?.dangling_mass ?? 0) / totalVertices;
+    const previousRanks = snapshots[step - 1] ?? snapshots[0];
+    const outDegrees = Array.from({ length: nodes.length }, () => 0);
+    edges.forEach((edge) => { outDegrees[edge.source] = (outDegrees[edge.source] ?? 0) + 1; });
+    const danglingMass = previousRanks.reduce((sum, rank, index) => sum + (outDegrees[index] === 0 ? rank : 0), 0);
+    return DAMPING * danglingMass / totalVertices;
+  }, [step, activeGraph, graphIteration, snapshots, nodes, edges]);
 
   useEffect(() => {
     if (!playing) return;
@@ -368,6 +378,7 @@ export default function App() {
             <div className="card-title"><Activity size={16} /> INCOMING CONTRIBUTIONS</div>
             {selected === null ? <p className="muted">Select a page to inspect incoming PageRank contributions.</p> : step === 0 ? <p className="muted">Initial state: all pages start with an equal rank. Advance one iteration to see incoming contributions.</p> : <>
               <div className="contribution-total"><span>TELEPORT BASE</span><strong>{teleportContribution.toFixed(7)}</strong></div>
+              <div className="contribution-total dangling-total"><span>DANGLING REDISTRIBUTION</span><strong>{danglingRedistribution.toFixed(7)}</strong></div>
               {incomingContributions.length ? incomingContributions.slice(0, 6).map((item) => (
                 <div className="contribution-row" key={item.source}>
                   <div><strong>Page {item.sourcePage}</strong><small>Previous rank {item.previousScore.toFixed(6)} ÷ {item.outDegree} outgoing links</small></div>
