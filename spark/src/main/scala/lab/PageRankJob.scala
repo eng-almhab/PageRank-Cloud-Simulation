@@ -57,7 +57,7 @@ object PageRankJob {
         val contributions = rankGraph.aggregateMessages[Double](
           context => {
             val (rank, outDegree) = context.srcAttr
-            if (outDegree > 0) context.sendToDst(rank / outDegree.toDouble)
+            if (outDegree > 0) context.sendToDst(PageRankMath.outgoingShare(rank, outDegree))
           },
           _ + _
         )
