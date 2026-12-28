@@ -20,30 +20,30 @@ class RunRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status":"ok", "graphx_jar_exists":JAR.exists(), "execution_mode":"single-cloud-vm-local-spark"}
+    return {"status": "ok", "graphx_jar_exists": JAR.exists(), "execution_mode": "single-cloud-vm-local-spark"}
 
 def create_edge_file(path: Path, nodes: int, degree: int, seed: int) -> int:
     rng = random.Random(seed)
-    edges = {(i, i+1) for i in range(1, nodes)}
-    target = min(nodes * degree, nodes * (nodes-1))
+    edges = {(i, i + 1) for i in range(1, nodes)}
+    target = min(nodes * degree, nodes * (nodes - 1))
     while len(edges) < target:
-        u, v = rng.randint(1,nodes), rng.randint(1,nodes)
+        u, v = rng.randint(1, nodes), rng.randint(1, nodes)
         if u != v:
-            edges.add((u,v))
+            edges.add((u, v))
     with path.open("w", encoding="utf-8") as stream:
-        for u,v in sorted(edges):
-            stream.write(f"{u} {v}\\n")
+        for u, v in sorted(edges):
+            stream.write(f"{u} {v}\n")
     return len(edges)
 
 def read_rank_parts(folder: Path):
-    rows=[]
+    rows = []
     for part in folder.glob("part-*"):
         with part.open(encoding="utf-8") as stream:
             for line in stream:
-                bits=line.strip().split(",")
-                if len(bits)==2:
-                    rows.append({"id":int(bits[0]), "score":float(bits[1])})
-    rows.sort(key=lambda x:x["score"], reverse=True)
+                bits = line.strip().split(",")
+                if len(bits) == 2:
+                    rows.append({"id": int(bits[0]), "score": float(bits[1])})
+    rows.sort(key=lambda row: row["score"], reverse=True)
     return rows
 
 @app.post("/run")
@@ -52,22 +52,32 @@ def run_pagerank(request: RunRequest, x_api_key: str | None = Header(default=Non
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     if not JAR.exists():
         raise HTTPException(status_code=503, detail="GraphX JAR is missing. Build the Scala project first.")
+
     with tempfile.TemporaryDirectory(prefix="pagerank-") as temp:
-        work=Path(temp); edge_file=work/"edges.txt"; output=work/"output"
-        edge_count=create_edge_file(edge_file, request.nodes, request.avg_out_degree, request.seed)
-        cmd=[SPARK_SUBMIT, "--master", os.getenv("SPARK_MASTER","local[*]"), "--class", "lab.PageRankJob",
-             str(JAR), str(edge_file), str(output), str(request.partitions)]
-        started=time.time()
+        work = Path(temp)
+        edge_file = work / "edges.txt"
+        output = work / "output"
+        edge_count = create_edge_file(edge_file, request.nodes, request.avg_out_degree, request.seed)
+        cmd = [
+            SPARK_SUBMIT, "--master", os.getenv("SPARK_MASTER", "local[*]"),
+            "--class", "lab.PageRankJob", str(JAR), str(edge_file),
+            str(output), str(request.partitions)
+        ]
+        started = time.time()
         try:
-            proc=subprocess.run(cmd, capture_output=True, text=True, timeout=1200, check=False)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, check=False)
         except subprocess.TimeoutExpired:
             raise HTTPException(status_code=504, detail="Spark job timed out")
-        elapsed=time.time()-started
+        elapsed = time.time() - started
         if proc.returncode != 0:
-            raise HTTPException(status_code=500, detail=(proc.stderr or proc.stdout or "Unknown Spark error")[-6000:])
-        ranking=read_rank_parts(output/"ranks")
+            detail = (proc.stderr or proc.stdout or "Unknown Spark error")[-6000:]
+            raise HTTPException(status_code=500, detail=detail)
+        ranking = read_rank_parts(output / "ranks")
         if not ranking:
             raise HTTPException(status_code=500, detail="Spark completed but no ranking rows were found")
-        return {"scenario":request.scenario, "vertices":request.nodes, "edges":edge_count, "ranking":ranking,
-                "elapsed_seconds":elapsed, "partitions":request.partitions,
-                "execution_mode":"single-cloud-vm-local-spark", "engine":"Apache Spark GraphX (Scala)"}
+        return {
+            "scenario": request.scenario, "vertices": request.nodes, "edges": edge_count,
+            "ranking": ranking, "elapsed_seconds": elapsed, "partitions": request.partitions,
+            "execution_mode": "single-cloud-vm-local-spark",
+            "engine": "Apache Spark GraphX (Scala)"
+        }
