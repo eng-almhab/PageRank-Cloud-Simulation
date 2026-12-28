@@ -92,10 +92,11 @@ function NodeMesh({ node, score, selected, onSelect, maxScore }: {
   );
 }
 
-function FlowParticles({ nodes, edges, ranks }: {
-  nodes: NodeData[]; edges: Edge[]; ranks: number[];
+function FlowParticles({ nodes, edges, ranks, playing }: {
+  nodes: NodeData[]; edges: Edge[]; ranks: number[]; playing: boolean;
 }) {
   const pointsRef = useRef<THREE.Points>(null);
+  const elapsedRef = useRef(0);
   const geometry = useMemo(() => {
     const value = new THREE.BufferGeometry();
     const count = edges.length * 2;
@@ -117,7 +118,9 @@ function FlowParticles({ nodes, edges, ranks }: {
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  useFrame(({ clock }) => {
+  useFrame((_, delta) => {
+    if (playing) elapsedRef.current += delta;
+    const elapsedTime = elapsedRef.current;
     const position = geometry.getAttribute("position") as THREE.BufferAttribute;
     const color = geometry.getAttribute("color") as THREE.BufferAttribute;
     const maxRank = Math.max(...ranks, 1e-12);
@@ -129,7 +132,7 @@ function FlowParticles({ nodes, edges, ranks }: {
       for (let particle = 0; particle < 2; particle += 1) {
         const slot = index * 2 + particle;
         const speed = 0.22 + intensity * 0.55;
-        const progress = (clock.elapsedTime * speed + path.phase + particle * 0.5) % 1;
+        const progress = (elapsedTime * speed + path.phase + particle * 0.5) % 1;
         position.setXYZ(
           slot,
           path.start[0] + (path.end[0] - path.start[0]) * progress,
@@ -150,8 +153,8 @@ function FlowParticles({ nodes, edges, ranks }: {
   );
 }
 
-function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
-  nodes: NodeData[]; edges: Edge[]; ranks: number[]; selected: number | null; onSelect: (id: number) => void;
+function GraphScene({ nodes, edges, ranks, selected, onSelect, playing }: {
+  nodes: NodeData[]; edges: Edge[]; ranks: number[]; selected: number | null; onSelect: (id: number) => void; playing: boolean;
 }) {
   const maxScore = Math.max(...ranks);
   const positions = useMemo(() => new Map(nodes.map((node) => [node.id, node.position])), [nodes]);
@@ -177,7 +180,7 @@ function GraphScene({ nodes, edges, ranks, selected, onSelect }: {
           </mesh>
         </group>;
       })}
-      <FlowParticles nodes={nodes} edges={edges} ranks={ranks} />
+      <FlowParticles nodes={nodes} edges={edges} ranks={ranks} playing={playing} />
       {nodes.map((node) => (
         <NodeMesh key={node.id} node={node} score={ranks[node.id]} maxScore={maxScore}
           selected={selected === node.id} onSelect={onSelect} />
@@ -352,7 +355,7 @@ export default function App() {
           <div className="canvas-wrap">
             <Canvas camera={{ position: [0, 4, 11], fov: 48 }} onPointerMissed={() => setSelected(null)}>
               <color attach="background" args={["#080f1d"]} />
-              <GraphScene nodes={nodes} edges={edges} ranks={ranks} selected={selected} onSelect={setSelected} />
+              <GraphScene nodes={nodes} edges={edges} ranks={ranks} selected={selected} onSelect={setSelected} playing={playing} />
             </Canvas>
             <div className="graph-legend"><span><i className="legend-dot low" />LOW</span><span><i className="legend-dot mid" />MEDIUM</span><span><i className="legend-dot high" />HIGH</span></div>\n            <div className="particle-legend"><i /> PARTICLES = PAGE RANK CONTRIBUTION FLOW</div>
             <div className="graph-count">{graphXMode && activeGraph ? activeGraph.result.vertices.toLocaleString() : nodes.length} PAGES <b>·</b> {graphXMode && activeGraph ? activeGraph.result.edges.toLocaleString() : edges.length} HYPERLINKS {graphXMode ? "· 3D SAMPLE" : ""}</div>
